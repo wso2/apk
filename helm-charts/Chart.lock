@@ -11,5 +11,8 @@ dependencies:
 - name: cert-manager
   repository: https://charts.jetstack.io
   version: v1.17.1
-digest: sha256:fdebe19788bb1c15f1007ca420e9e04c86de8a1eab85883c8d71650c69f49536
-generated: "2025-09-10T12:03:25.430715+05:30"
+- name: certmanager-crds
+  repository: file://./subcharts/certmanager-crds
+  version: 0.1.0
+digest: sha256:b29ab86d2dc74b623f9138307c717974fae61f91bfc9dd1a01e28d033080d2da
+generated: "2026-12-10T14:07:04.579421291+05:30"

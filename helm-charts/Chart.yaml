@@ -22,3 +22,12 @@ dependencies:
     version: "v1.17.1"
     repository: "https://charts.jetstack.io"
     condition: certmanager.enabled
+  # Holds the cert-manager CRDs in a crds/ directory that Helm only processes
+  # when certmanager.enabled is true. Helm applies crds/ before it renders or
+  # builds the release, which is what makes the Certificate and Issuer resources
+  # in templates/cert-manager/ installable on a cluster that does not have them
+  # yet, while leaving installs that use an existing cert-manager untouched.
+  - name: certmanager-crds
+    version: "0.1.0"
+    repository: "file://./subcharts/certmanager-crds"
+    condition: certmanager.enabled

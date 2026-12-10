@@ -336,6 +336,9 @@ idp:
       imagePullPolicy: Always
       image: wso2/kgw-idp-domain-service:2.0.0-alpha2
 
+# The cert-manager CRDs are installed by the certmanager-crds subchart, which is
+# enabled by the same switch, so they are only created for installs that bring
+# their own cert-manager.
 certmanager:
   enabled: true
   enableIssuer: true
