@@ -605,8 +605,10 @@ func (r *gatewayReconcilerNew) watchResources(ctx context.Context, mgr manager.M
 	}
 
 	// Watch Secret CRUDs and process affected EG CRs (Gateway, SecurityPolicy, more in the future).
+	// No generation predicate here: a Secret's generation does not change when its data
+	// does, so filtering on it drops exactly the event that matters, a certificate renewed
+	// in place by cert-manager.
 	secretPredicates := []predicate.TypedPredicate[*corev1.Secret]{
-		predicate.TypedGenerationChangedPredicate[*corev1.Secret]{},
 		predicate.NewTypedPredicateFuncs(r.validateSecretForReconcile),
 	}
 	if err := c.Watch(
