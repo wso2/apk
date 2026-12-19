@@ -24,6 +24,10 @@ package kubernetes
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"sort"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -32,6 +36,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
+	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -84,6 +89,15 @@ func (i *Infra) createOrUpdateDeployment(ctx context.Context, r ResourceRender) 
 		return err
 	}
 
+	// Record what the mounted Secrets currently hold on the pod template. A Secret
+	// that a pod mounts is never updated in place for a subPath mount, so a renewed
+	// certificate only reaches the containers when the pods are replaced. Stamping the
+	// content here makes that replacement a difference in the pod template, which the
+	// update below turns into a rollout.
+	if err := i.stampMountedSecretHash(ctx, deployment); err != nil {
+		return err
+	}
+
 	current := &appsv1.Deployment{}
 	key := types.NamespacedName{
 		Namespace: deployment.Namespace,
@@ -103,6 +117,84 @@ func (i *Infra) createOrUpdateDeployment(ctx context.Context, r ResourceRender) 
 	return i.Client.CreateOrUpdate(ctx, key, current, deployment, func() bool {
 		return !cmp.Equal(current.Spec, deployment.Spec, opts...)
 	})
+}
+
+// MountedSecretHashAnnotation records, on the pod template, a hash of every Secret the
+// pod mounts. A certificate renewed in place changes this hash and rolls the pods, which
+// is the only way a subPath-mounted file reaches a running container.
+const MountedSecretHashAnnotation = "gateway.apk.wso2.com/mounted-secret-hash"
+
+// stampMountedSecretHash sets MountedSecretHashAnnotation on the pod template from the
+// content of the Secrets the pod mounts. A Secret that does not exist yet is skipped
+// rather than failed on: the certificates are created by cert-manager and the operator may
+// reconcile before they exist, and a later reconcile stamps the hash once they do.
+func (i *Infra) stampMountedSecretHash(ctx context.Context, deployment *appsv1.Deployment) error {
+	names := mountedSecretNames(deployment.Spec.Template.Spec.Volumes)
+	if len(names) == 0 {
+		return nil
+	}
+
+	digest := sha256.New()
+	stamped := false
+	for _, name := range names {
+		secret := &corev1.Secret{}
+		key := types.NamespacedName{Namespace: deployment.Namespace, Name: name}
+		if err := i.Client.Get(ctx, key, secret); err != nil {
+			if kerrors.IsNotFound(err) {
+				continue
+			}
+			return fmt.Errorf("failed to read mounted secret %s: %w", key, err)
+		}
+
+		// Name and keys are written in sorted order so the hash depends on the content
+		// and not on map iteration order.
+		stamped = true
+		fmt.Fprintf(digest, "secret %s\n", name)
+		keys := make([]string, 0, len(secret.Data))
+		for k := range secret.Data {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(digest, "%s=%x\n", k, sha256.Sum256(secret.Data[k]))
+		}
+	}
+	if !stamped {
+		return nil
+	}
+
+	if deployment.Spec.Template.Annotations == nil {
+		deployment.Spec.Template.Annotations = map[string]string{}
+	}
+	deployment.Spec.Template.Annotations[MountedSecretHashAnnotation] = hex.EncodeToString(digest.Sum(nil))
+
+	return nil
+}
+
+// mountedSecretNames returns the names of the Secrets mounted by the given volumes, sorted
+// and de-duplicated.
+func mountedSecretNames(volumes []corev1.Volume) []string {
+	seen := map[string]struct{}{}
+	for _, v := range volumes {
+		if v.Secret != nil && v.Secret.SecretName != "" {
+			seen[v.Secret.SecretName] = struct{}{}
+		}
+		if v.Projected != nil {
+			for _, src := range v.Projected.Sources {
+				if src.Secret != nil && src.Secret.Name != "" {
+					seen[src.Secret.Name] = struct{}{}
+				}
+			}
+		}
+	}
+
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	return names
 }
 
 // createOrUpdateHPA creates HorizontalPodAutoscaler object in the kube api server based on

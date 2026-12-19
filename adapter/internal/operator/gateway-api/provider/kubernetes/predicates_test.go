@@ -21,7 +21,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/wso2/apk/adapter/config"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
@@ -86,4 +88,28 @@ func GetGatewayClass(name string, controller gwapiv1.GatewayController, envoyPro
 	}
 
 	return gwc
+}
+
+// TestIsProxyMountedSecret covers the Secrets that carry the gateway runtime's own TLS
+// material. They are named by the deployment configuration, not referenced by a Gateway, so
+// without this check a certificate renewed in place never reaches the operator.
+func TestIsProxyMountedSecret(t *testing.T) {
+	conf := config.ReadConfigs()
+	original := conf.Deployment.Gateway.Volumes
+	t.Cleanup(func() {
+		conf.Deployment.Gateway.Volumes = original
+	})
+
+	conf.Deployment.Gateway.Volumes.RouterKeystoreSecretVolume = "router-keystore"
+	conf.Deployment.Gateway.Volumes.AdapterTruststoreSecretVolume = "adapter-truststore"
+	conf.Deployment.Gateway.Volumes.EnforcerKeystoreSecretVolume = ""
+
+	r := &gatewayReconcilerNew{namespace: "apk-gateway"}
+
+	require.True(t, r.isProxyMountedSecret(types.NamespacedName{Namespace: "apk-gateway", Name: "router-keystore"}))
+	require.True(t, r.isProxyMountedSecret(types.NamespacedName{Namespace: "apk-gateway", Name: "adapter-truststore"}))
+	require.False(t, r.isProxyMountedSecret(types.NamespacedName{Namespace: "other-ns", Name: "router-keystore"}))
+	require.False(t, r.isProxyMountedSecret(types.NamespacedName{Namespace: "apk-gateway", Name: "listener-cert"}))
+	// An unset volume name must not match an empty Secret name.
+	require.False(t, r.isProxyMountedSecret(types.NamespacedName{Namespace: "apk-gateway", Name: ""}))
 }

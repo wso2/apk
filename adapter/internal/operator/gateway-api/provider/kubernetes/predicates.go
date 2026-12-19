@@ -22,6 +22,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 
+	"github.com/wso2/apk/adapter/config"
 	"github.com/wso2/apk/adapter/internal/loggers"
 	gatewayapi "github.com/wso2/apk/adapter/internal/operator/gateway-api"
 	"github.com/wso2/apk/adapter/internal/operator/utils"
@@ -203,14 +204,47 @@ func (r *gatewayReconcilerNew) handleNode(obj *corev1.Node) bool {
 	return true
 }
 
-// validateSecretForReconcile checks whether the Secret belongs to a valid Gateway.
+// validateSecretForReconcile checks whether the Secret belongs to a valid Gateway, or is one
+// of the Secrets the gateway runtime pod mounts for its own TLS material.
 func (r *gatewayReconcilerNew) validateSecretForReconcile(obj *corev1.Secret) bool {
 	secret := obj
 
 	nsName := utils.NamespacedName(secret)
 
+	if r.isProxyMountedSecret(nsName) {
+		return true
+	}
+
 	if r.isGatewayReferencingSecret(&nsName) {
 		return true
+	}
+
+	return false
+}
+
+// isProxyMountedSecret reports whether the Secret is one the gateway runtime pod mounts for
+// its own TLS material. Those Secrets are named by the deployment configuration rather than
+// referenced by a Gateway, so the gateway index does not know about them, and a certificate
+// renewed in place has to reach the operator through this check.
+func (r *gatewayReconcilerNew) isProxyMountedSecret(nsName types.NamespacedName) bool {
+	if nsName.Namespace != r.namespace {
+		return false
+	}
+
+	vols := config.ReadConfigs().Deployment.Gateway.Volumes
+	for _, name := range []string{
+		vols.RouterKeystoreSecretVolume,
+		vols.AdapterTruststoreSecretVolume,
+		vols.EnforcerKeystoreSecretVolume,
+		vols.RatelimiterTruststoreSecretVolume,
+		vols.EnforcerJwtSecretVolume,
+		vols.EnforcerTrustedCerts,
+		vols.EnforcerApikeyCert,
+		vols.IDPCertificateSecretVolume,
+	} {
+		if name != "" && name == nsName.Name {
+			return true
+		}
 	}
 
 	return false
