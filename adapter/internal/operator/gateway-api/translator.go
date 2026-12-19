@@ -240,12 +240,24 @@ func (t *Translator) InitIRs(gateways []*GatewayContext, resources *Resources) (
 	xdsIR := make(XdsIRMap)
 	infraIR := make(InfraIRMap)
 
+	// The Secrets the gateway runtime pod mounts are referenced by no Gateway, so a certificate
+	// renewed in place changes nothing in this IR on its own. Carrying their content hash here
+	// makes the renewal a change to the IR, and only a change to the IR reaches the
+	// infrastructure runner: the subscriptions drop a value equal to the one they already hold.
+	mountedSecretHash, hasMountedSecrets := ProxyMountedSecretHash(resources.Secrets)
+
 	var irKey string
 	for _, gateway := range gateways {
 		gwXdsIR := &ir.Xds{}
 		gwInfraIR := ir.NewInfra()
 		labels := infrastructureLabels(gateway.Gateway)
 		annotations := infrastructureAnnotations(gateway.Gateway)
+		if hasMountedSecrets {
+			if annotations == nil {
+				annotations = map[string]string{}
+			}
+			annotations[MountedSecretHashAnnotation] = mountedSecretHash
+		}
 		gwInfraIR.Proxy.GetProxyMetadata().Annotations = annotations
 
 		irKey = irStringKey(gateway.Gateway.Namespace, gateway.Gateway.Name)

@@ -159,6 +159,14 @@ func (r *gatewayReconcilerNew) Reconcile(ctx context.Context, req ctrl.Request) 
 	// BackendRefs are referred by various Route objects and the ExtAuth in SecurityPolicies.
 	r.processBackendRefs(ctx, gwcResource, resourceMappings)
 
+	// Add the Secrets the gateway runtime pod mounts for its own TLS material. No Gateway
+	// references them, so nothing above collects them, and a certificate renewed in place
+	// would leave this resource tree unchanged. The tree is only republished to the runners
+	// when it changes, so the renewal has to be visible here.
+	if err = r.collectProxyMountedSecrets(ctx, gwcResource); err != nil {
+		return reconcile.Result{}, err
+	}
+
 	// For this particular Gateway, and all associated objects, check whether the
 	// namespace exists. Add to the resourceTree.
 	for ns := range resourceMappings.allAssociatedNamespaces {
@@ -335,6 +343,26 @@ func (r *gatewayReconcilerNew) processSecretRef(
 	resourceMap.allAssociatedNamespaces[secretNS] = struct{}{} // TODO Zhaohuabing do we need this line?
 	resourceTree.Secrets = append(resourceTree.Secrets, secret)
 	loggers.LoggerAPKOperator.Infof("Processing Secret namespace %s name %s", secretNS, string(secretRef.Name))
+	return nil
+}
+
+// collectProxyMountedSecrets adds the Secrets the gateway runtime pod mounts for its own TLS
+// material to the resource tree. A Secret that does not exist yet is skipped: the certificates
+// are created by cert-manager and the operator may reconcile before they exist, and the creation
+// is an event that reconciles again.
+func (r *gatewayReconcilerNew) collectProxyMountedSecrets(ctx context.Context, resourceTree *gatewayapi.Resources) error {
+	for _, name := range gatewayapi.ProxyMountedSecretNames() {
+		secret := new(corev1.Secret)
+		key := types.NamespacedName{Namespace: r.namespace, Name: name}
+		if err := r.client.Get(ctx, key, secret); err != nil {
+			if k8errors.IsNotFound(err) {
+				continue
+			}
+			return fmt.Errorf("failed to get mounted secret %s: %w", key, err)
+		}
+		resourceTree.Secrets = append(resourceTree.Secrets, secret)
+	}
+
 	return nil
 }
 
@@ -605,8 +633,10 @@ func (r *gatewayReconcilerNew) watchResources(ctx context.Context, mgr manager.M
 	}
 
 	// Watch Secret CRUDs and process affected EG CRs (Gateway, SecurityPolicy, more in the future).
+	// No generation predicate here: a Secret's generation does not change when its data
+	// does, so filtering on it drops exactly the event that matters, a certificate renewed
+	// in place by cert-manager.
 	secretPredicates := []predicate.TypedPredicate[*corev1.Secret]{
-		predicate.TypedGenerationChangedPredicate[*corev1.Secret]{},
 		predicate.NewTypedPredicateFuncs(r.validateSecretForReconcile),
 	}
 	if err := c.Watch(

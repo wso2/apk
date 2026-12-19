@@ -245,6 +245,12 @@ func (r *ResourceRender) Deployment() (*appsv1.Deployment, error) {
 	podAnnotations := map[string]string{}
 	maps.Copy(podAnnotations, dpAnnotations)
 	maps.Copy(podAnnotations, deploymentConfig.Pod.Annotations)
+	// An annotation supplied through the EnvoyProxy CR must not replace the mounted-secret
+	// hash: that annotation is what rolls the pods when a mounted certificate is renewed, so
+	// the computed value wins for this key.
+	if hash, ok := dpAnnotations[gatewayapi.MountedSecretHashAnnotation]; ok {
+		podAnnotations[gatewayapi.MountedSecretHashAnnotation] = hash
+	}
 	if enablePrometheus(r.infra) {
 		podAnnotations["prometheus.io/path"] = "/stats/prometheus" // TODO: make this configurable
 		podAnnotations["prometheus.io/scrape"] = "true"
