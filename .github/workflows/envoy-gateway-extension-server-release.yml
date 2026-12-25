@@ -36,7 +36,7 @@ on:
       - '**/envoy-gateway-extension-server/**'
       - '**/common-go-libs/**'
     branches:
-      - 'main'
+      - '2.x'
 env:
   GH_TOKEN: ${{ secrets.APK_BOT_TOKEN }}
 concurrency:
@@ -72,13 +72,13 @@ jobs:
           cd apk-repo
           gh pr checkout ${{ github.event.number }} -b pr-${{ github.event.number }}
           git checkout pr-${{ github.event.number }}
-          git merge origin/main
+          git merge origin/2.x
       - name: Run Release Gradle build
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_version != '' && github.event.inputs.next_version != ''   
         run: |
           cd apk-repo
           git checkout -b envoy-gateway-extension-server-2.x
-          git push origin envoy-gateway-extension-server-2.x -f
+          git push origin envoy-gateway-extension-server-2.x
           cd envoy-gateway-extension-server
           ./gradlew release -Prelease.useAutomaticVersion=true -Pdocker_organization=${{ secrets.DOCKER_ORGANIZATION }} -Pdocker_username=${{ secrets.DOCKER_USERNAME }} -Pdocker_password=${{ secrets.DOCKER_PASSWORD }} -Prelease.releaseVersion=${{ github.event.inputs.release_version }} -Prelease.newVersion=${{ github.event.inputs.next_version }} -PmultiArch=true -PreleaseBranch=envoy-gateway-extension-server-2.x
       - name: Run Gradle Build
@@ -92,7 +92,7 @@ jobs:
           ./gradlew docker_push -Pdocker_organization=${{ secrets.DOCKER_ORGANIZATION }} -Pdocker_username=${{ secrets.DOCKER_USERNAME }} -Pdocker_password=${{ secrets.DOCKER_PASSWORD }} -Pimage_version=latest -PmultiArch=true
           ./gradlew docker_push -Pdocker_organization=${{ secrets.DOCKER_ORGANIZATION }} -Pdocker_username=${{ secrets.DOCKER_USERNAME }} -Pdocker_password=${{ secrets.DOCKER_PASSWORD }} -Pimage_version=${{ github.sha }} -PmultiArch=true
 
-      - name: Login to azure..
+      - name: Login to azure.
         if: ${{inputs.aks_deployment}}
         uses: azure/login@v1
         with:

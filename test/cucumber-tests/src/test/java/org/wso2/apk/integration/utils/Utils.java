@@ -423,4 +423,34 @@ public class Utils {
         }
         return null; // Return null if count is not 1
     }
+
+        public static String extractAPIUUIDByNameAndVersion(String payload, String apiName, String apiVersion) throws IOException {
+        JSONParser parser = new JSONParser();
+        try {
+            JSONObject jsonObject = (JSONObject) parser.parse(payload);
+            long count = (long) jsonObject.get("count");
+            JSONArray list = (JSONArray) jsonObject.get("list");
+            if (count == 1) {
+                JSONObject apiObj = (JSONObject) list.get(0);
+                String name = (String) apiObj.get("name");
+                String version = (String) apiObj.get("version");
+                if (apiName.equals(name) && apiVersion.equals(version)) {
+                    return (String) apiObj.get("id");
+                }
+            } else if (count > 1) {
+                for (Object obj : list) {
+                    JSONObject apiObj = (JSONObject) obj;
+                    String name = (String) apiObj.get("name");
+                     String version = (String) apiObj.get("version");
+                    if (apiName.equals(name) && apiVersion.equals(version)) {
+                        return (String) apiObj.get("id");
+                    }
+                }
+             }
+        } catch (ParseException e) {
+            throw new IOException("Error while parsing the JSON payload: " + e.getMessage());
+        }
+        return null; // Return null if count is not 1
+    }
+
 }

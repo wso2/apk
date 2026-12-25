@@ -14,15 +14,14 @@
 # specific language governing permissions and limitations
 # under the License.
 {{- if .Values.idp.enabled }}
-apiVersion: "gateway.networking.k8s.io/v1"
+apiVersion: "gateway.networking.k8s.io/v1beta1"
 kind: "HTTPRoute"
 metadata:
-  name: {{ template "kubernetes-gateway-helm.resource.prefix" . }}-dcr-ds-httproute
+  name: {{ template "apk-helm.resource.prefix" . }}-dcr-ds-httproute
   namespace: {{ .Release.Namespace }}
   labels:
     api-name: "idp-domain-service"
     api-version: "1.0.0"
-    managed-by: "kgw"
 spec:
   hostnames:
   - "{{ .Values.idp.listener.hostname | default "idp.am.wso2.com"}}"
@@ -30,30 +29,14 @@ spec:
   - matches:
     - path:
         type: "PathPrefix"
-        value: "/dcr/1.0.0"
-    filters:
-    - type: ExtensionRef
-      extensionRef:
-        group: dp.wso2.com
-        kind: RouteMetadata
-        name: {{ template "kubernetes-gateway-helm.resource.prefix" . }}-dcr-ds-routemetadata
-    - type: ExtensionRef
-      extensionRef:
-        group: dp.wso2.com
-        kind: RoutePolicy
-        name: {{ template "kubernetes-gateway-helm.resource.prefix" . }}-dcr-ds-routepolicy
-    - type: URLRewrite
-      urlRewrite:
-        path:
-            type: ReplacePrefixMatch
-            replacePrefixMatch: /dcr
+        value: "/"
     backendRefs:
-    - group: gateway.envoyproxy.io
+    - group: dp.wso2.com
       kind: Backend
-      name: {{ template "kubernetes-gateway-helm.resource.prefix" . }}-dcr-ds-backend
+      name: {{ template "apk-helm.resource.prefix" . }}-dcr-ds-backend
   parentRefs:
   - group: "gateway.networking.k8s.io"
     kind: "Gateway"
-    name: {{ .Values.wso2.kgw.dp.gateway.name | default "wso2-kgw-default" }}
+    name: {{ .Values.wso2.apk.dp.gateway.name | default "wso2-apk-default" }}
     sectionName: "idplistener"
 {{- end -}}

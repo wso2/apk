@@ -3,17 +3,15 @@ on:
   workflow_dispatch:
   pull_request_target:
     types: [labeled]
-    branches-ignore:
-      - 'choreo'
 concurrency: 
   group: integration-test-${{ github.event.number || github.run_id }}
   cancel-in-progress: true
 env:
   GH_TOKEN: ${{ secrets.APK_BOT_TOKEN }}  
 jobs:
-  build_envoy_gateway_extension_server:
+  build_adapter:
     if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
-    uses: ./.github/workflows/envoy-gateway-extension-server-release.yml
+    uses: ./.github/workflows/adapter-release.yml
     with:
       aks_deployment: true
     secrets:
@@ -47,6 +45,31 @@ jobs:
       DOCKER_ORGANIZATION: ${{ secrets.AZURE_ACR_NAME }}.azurecr.io
       AZURE_ACR_NAME: ${{ secrets.AZURE_ACR_NAME }}
       AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+    
+  build_router:
+    if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
+    uses: ./.github/workflows/router-release.yml
+    with:
+      aks_deployment: true
+    secrets:
+      APK_BOT_TOKEN: ${{ secrets.APK_BOT_TOKEN }}
+      APK_BOT_USER: ${{ secrets.APK_BOT_USER }}
+      APK_BOT_EMAIL: ${{ secrets.APK_BOT_EMAIL }}
+      DOCKER_ORGANIZATION: ${{ secrets.AZURE_ACR_NAME }}.azurecr.io
+      AZURE_ACR_NAME: ${{ secrets.AZURE_ACR_NAME }}
+      AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+  build_ratelimiter:
+      if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
+      uses: ./.github/workflows/ratelimiter-release.yml
+      with:
+        aks_deployment: true
+      secrets:
+        APK_BOT_TOKEN: ${{ secrets.APK_BOT_TOKEN }}
+        APK_BOT_USER: ${{ secrets.APK_BOT_USER }}
+        APK_BOT_EMAIL: ${{ secrets.APK_BOT_EMAIL }}
+        DOCKER_ORGANIZATION: ${{ secrets.AZURE_ACR_NAME }}.azurecr.io
+        AZURE_ACR_NAME: ${{ secrets.AZURE_ACR_NAME }}
+        AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
   build_config:
     if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
     uses: ./.github/workflows/config-deployer-release.yml
@@ -71,10 +94,22 @@ jobs:
       DOCKER_ORGANIZATION: ${{ secrets.AZURE_ACR_NAME }}.azurecr.io
       AZURE_ACR_NAME: ${{ secrets.AZURE_ACR_NAME }}
       AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
-
-  build_gw_connector:
+  build_idpui:
     if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
-    uses: ./.github/workflows/apim-gw-connector-build.yml
+    uses: ./.github/workflows/idp-ui-release.yml
+    with:
+      aks_deployment: true
+    secrets:
+      APK_BOT_TOKEN: ${{ secrets.APK_BOT_TOKEN }}
+      APK_BOT_USER: ${{ secrets.APK_BOT_USER }}
+      APK_BOT_EMAIL: ${{ secrets.APK_BOT_EMAIL }}
+      DOCKER_ORGANIZATION: ${{ secrets.AZURE_ACR_NAME }}.azurecr.io
+      AZURE_ACR_NAME: ${{ secrets.AZURE_ACR_NAME }}
+      AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+  
+  build_apim_apk_agent:
+    if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
+    uses: ./.github/workflows/apim-apk-agent-build.yml
     with:
       aks_deployment: true
     secrets:
@@ -87,7 +122,7 @@ jobs:
 
   runs_go_integration_tests_on_pull_request:
     if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
-    needs: [build_common_controller, build_enforcer, build_config, build_idpds, build_envoy_gateway_extension_server]
+    needs: [build_adapter, build_common_controller, build_enforcer, build_router, build_config,build_idpds,build_idpui,build_ratelimiter]
     runs-on: ubuntu-latest
     steps:
     - uses: azure/login@v1
@@ -141,38 +176,36 @@ jobs:
         helm repo add bitnami https://charts.bitnami.com/bitnami
         helm repo add jetstack https://charts.jetstack.io
         helm dependency build
-        kubectl apply -f certmanager-crds/certmanager-crds.yaml
         helm install apk-test-setup -n apk-integration-test . --debug --wait --timeout 15m0s \
         --set wso2.subscription.imagePullSecrets=azure-registry \
-        --set wso2.kgw.dp.configdeployer.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-config-deployer-service:${{ github.sha }} \
-        --set wso2.kgw.dp.configdeployer.deployment.readinessProbe.failureThreshold=10 \
-        --set wso2.kgw.dp.configdeployer.deployment.env.K8S_RELEASE_NAME=apk-test-setup \
-        --set wso2.kgw.dp.adapter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-adapter:${{ github.sha }} \
-        --set wso2.kgw.dp.commonController.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-common-controller:${{ github.sha }} \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-enforcer:${{ github.sha }} \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.router.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-router:${{ github.sha }} \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.readinessProbe.failureThreshold=10 \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.router.readinessProbe.failureThreshold=10 \
-        --set idp.idpds.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-idp-domain-service:${{ github.sha }} \
-        --set idp.idpui.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-idp-ui:${{ github.sha }} \
-        --set wso2.kgw.dp.ratelimiter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-ratelimiter:${{ github.sha }} \
-        --set wso2.kgw.dp.ratelimiter.requestTimeoutInMillis=2000 \
-        --set wso2.kgw.dp.gateway.httpListener.enabled=true \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.router.configs.enableIntelligentRouting=true \
-        --set wso2.kgw.dp.envoyGateway.namespace=apk-integration-test \
-        --set envoy.config.envoyGateway.extensionManager.service.fqdn.hostname=envoy-gateway-extension-server-service.apk-integration-test.svc.cluster.local
+        --set wso2.apk.dp.configdeployer.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-config-deployer-service:${{ github.sha }} \
+        --set wso2.apk.dp.configdeployer.deployment.readinessProbe.failureThreshold=10 \
+        --set wso2.apk.dp.adapter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-adapter:${{ github.sha }} \
+        --set wso2.apk.dp.commonController.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-common-controller:${{ github.sha }} \
+        --set wso2.apk.dp.gatewayRuntime.deployment.enforcer.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-enforcer:${{ github.sha }} \
+        --set wso2.apk.dp.gatewayRuntime.deployment.router.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-router:${{ github.sha }} \
+        --set wso2.apk.dp.gatewayRuntime.deployment.enforcer.readinessProbe.failureThreshold=10 \
+        --set wso2.apk.dp.gatewayRuntime.deployment.router.readinessProbe.failureThreshold=10 \
+        --set idp.idpds.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-idp-domain-service:${{ github.sha }} \
+        --set idp.idpui.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-idp-ui:${{ github.sha }} \
+        --set wso2.apk.dp.ratelimiter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-ratelimiter:${{ github.sha }} \
+        --set wso2.apk.dp.ratelimiter.requestTimeoutInMillis=2000 \
+        --set wso2.apk.dp.gateway.httpListener.enabled=true \
+        --set wso2.apk.dp.gatewayRuntime.deployment.router.configs.enableIntelligentRouting=true 
         kubectl get pods -n apk-integration-test
         kubectl get svc -n apk-integration-test
     - name: Archieve Logs
       shell: sh
       run: |
         mkdir -p podlogs
+        kubectl logs -n apk-integration-test -l app.kubernetes.io/app=adapter -f > podlogs/adapter.log &
         kubectl logs -n apk-integration-test -l app.kubernetes.io/app=commoncontroller -f > podlogs/common-controller.log &
-        kubectl logs -n apk-integration-test -l app.kubernetes.io/app=enforcer,app.kubernetes.io/component=proxy,app.kubernetes.io/managed-by=envoy-gateway,app.kubernetes.io/name=envoy,app.kubernetes.io/release=apk,gateway.envoyproxy.io/owning-gateway-name=wso2-kgw-default,gateway.envoyproxy.io/owning-gateway-namespace=apk-integration-test -c enforcer -f > podlogs/enforcer.log &
-        kubectl logs -n apk-integration-test -l app.kubernetes.io/app=enforcer,app.kubernetes.io/component=proxy,app.kubernetes.io/managed-by=envoy-gateway,app.kubernetes.io/name=envoy,app.kubernetes.io/release=apk,gateway.envoyproxy.io/owning-gateway-name=wso2-kgw-default,gateway.envoyproxy.io/owning-gateway-namespace=apk-integration-test -c envoy -f > podlogs/router.log &
+        kubectl logs -n apk-integration-test -l app.kubernetes.io/app=gateway -c enforcer -f > podlogs/enforcer.log &
+        kubectl logs -n apk-integration-test -l app.kubernetes.io/app=gateway -c router -f > podlogs/router.log &
         kubectl logs -n apk-integration-test -l app.kubernetes.io/app=configdeployer-ds -f> podlogs/config-deployer.log &
         kubectl logs -n apk-integration-test -l app.kubernetes.io/app=idp-ds -c idpds -f > podlogs/idpds.log &
         kubectl logs -n apk-integration-test -l app.kubernetes.io/app=idp-ui -f> podlogs/idpui.log &
+        kubectl logs -n apk-integration-test -l app.kubernetes.io/app=ratelimiter -f> podlogs/ratelimiter.log &
         ls -l podlogs
     - name: Run test cases
       shell: sh
@@ -217,7 +250,7 @@ jobs:
         path: 'podlogs/*.log'
   runs_cucumber_integration_tests_on_pull_request:
     if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
-    needs: [build_common_controller, build_enforcer, build_config, build_idpds, build_envoy_gateway_extension_server]
+    needs: [build_adapter, build_common_controller, build_enforcer, build_router, build_config,build_idpds,build_idpui,build_ratelimiter]
     runs-on: ubuntu-latest
     steps:
     - uses: azure/login@v1
@@ -271,28 +304,24 @@ jobs:
         helm repo add bitnami https://charts.bitnami.com/bitnami
         helm repo add jetstack https://charts.jetstack.io
         helm dependency build
-        kubectl apply -f certmanager-crds/certmanager-crds.yaml
         helm install apk-test-setup -n apk-integration-test . --debug --wait --timeout 15m0s \
         --set wso2.subscription.imagePullSecrets=azure-registry \
-        --set wso2.kgw.dp.configdeployer.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-config-deployer-service:${{ github.sha }} \
-        --set wso2.kgw.dp.configdeployer.deployment.readinessProbe.failureThreshold=10 \
-        --set wso2.kgw.dp.configdeployer.deployment.env.K8S_RELEASE_NAME=apk-test-setup \
-        --set wso2.kgw.dp.adapter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-adapter:${{ github.sha }} \
-        --set wso2.kgw.dp.commonController.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-common-controller:${{ github.sha }} \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-enforcer:${{ github.sha }} \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.router.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-router:${{ github.sha }} \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.readinessProbe.failureThreshold=10 \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.router.readinessProbe.failureThreshold=10 \
-        --set idp.idpds.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-idp-domain-service:${{ github.sha }} \
-        --set idp.idpui.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-idp-ui:${{ github.sha }} \
-        --set wso2.kgw.dp.ratelimiter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-ratelimiter:${{ github.sha }} \
-        --set wso2.kgw.dp.ratelimiter.requestTimeoutInMillis=800 \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.router.configs.enableIntelligentRouting=true \
-        --set wso2.kgw.dp.gatewayRuntime.analytics.enabled=true \
-        --set wso2.kgw.dp.gatewayRuntime.analytics.publishers[0].enabled=true \
-        --set wso2.kgw.dp.gatewayRuntime.analytics.publishers[0].type="elk" \
-        --set wso2.kgw.dp.envoyGateway.namespace=apk-integration-test \
-        --set envoy.config.envoyGateway.extensionManager.service.fqdn.hostname=envoy-gateway-extension-server-service.apk-integration-test.svc.cluster.local
+        --set wso2.apk.dp.configdeployer.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-config-deployer-service:${{ github.sha }} \
+        --set wso2.apk.dp.configdeployer.deployment.readinessProbe.failureThreshold=10 \
+        --set wso2.apk.dp.adapter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-adapter:${{ github.sha }} \
+        --set wso2.apk.dp.commonController.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-common-controller:${{ github.sha }} \
+        --set wso2.apk.dp.gatewayRuntime.deployment.enforcer.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-enforcer:${{ github.sha }} \
+        --set wso2.apk.dp.gatewayRuntime.deployment.router.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-router:${{ github.sha }} \
+        --set wso2.apk.dp.gatewayRuntime.deployment.enforcer.readinessProbe.failureThreshold=10 \
+        --set wso2.apk.dp.gatewayRuntime.deployment.router.readinessProbe.failureThreshold=10 \
+        --set idp.idpds.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-idp-domain-service:${{ github.sha }} \
+        --set idp.idpui.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-idp-ui:${{ github.sha }} \
+        --set wso2.apk.dp.ratelimiter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-ratelimiter:${{ github.sha }} \
+        --set wso2.apk.dp.ratelimiter.requestTimeoutInMillis=800 \
+        --set wso2.apk.dp.gatewayRuntime.deployment.router.configs.enableIntelligentRouting=true \
+        --set wso2.apk.dp.gatewayRuntime.analytics.enabled=true \
+        --set wso2.apk.dp.gatewayRuntime.analytics.publishers[0].enabled=true \
+        --set wso2.apk.dp.gatewayRuntime.analytics.publishers[0].type="elk"
         kubectl get pods -n apk-integration-test
         kubectl get svc -n apk-integration-test
     - name: Archieve Logs
@@ -353,10 +382,10 @@ jobs:
       with:
         name: apk-integration-test-cucmber-logs
         path: podlogs/*.log
-
+ 
   runs_agent_cucumber_integration_tests_on_pull_request:
     if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
-    needs: [build_common_controller, build_enforcer, build_config, build_idpds, build_envoy_gateway_extension_server, build_gw_connector]
+    needs: [build_common_controller, build_enforcer, build_config, build_idpds, build_envoy_gateway_extension_server, build_apim_apk_agent]
     runs-on: ubuntu-latest
     steps:
     - uses: azure/login@v1
@@ -408,7 +437,7 @@ jobs:
       run: |
         helm repo add wso2apim https://github.com/wso2/helm-apim/releases/download/acp-4.5.0
         helm repo update
-        helm install apim wso2apim/wso2am-acp --version 4.5.0-1 -f https://raw.githubusercontent.com/O-sura/JunkYard/refs/heads/main/apim-4.6.0-alpha-values.yaml -n apk --debug --wait --timeout 10m0s
+        helm install apim wso2apim/wso2am-acp --version 4.5.0-1 -f https://raw.githubusercontent.com/O-sura/JunkYard/refs/heads/main/apim-4.6.0-alpha2-values.yaml -n apk --debug --wait --timeout 10m0s
         kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.13.2/deploy/static/provider/cloud/deploy.yaml
         kubectl get pods -n apk
         kubectl get svc -n apk
@@ -424,49 +453,47 @@ jobs:
         kubectl apply -f certmanager-crds/certmanager-crds.yaml
         helm install apk -n apk . --debug --wait --timeout 15m0s \
         --set wso2.subscription.imagePullSecrets=azure-registry \
-        --set wso2.kgw.dp.configdeployer.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-config-deployer-service:${{ github.sha }} \
-        --set wso2.kgw.dp.configdeployer.deployment.readinessProbe.failureThreshold=10 \
-        --set wso2.kgw.dp.configdeployer.deployment.env.K8S_RELEASE_NAME=apk \
-        --set wso2.kgw.dp.commonController.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-common-controller:${{ github.sha }} \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-enforcer:${{ github.sha }} \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.readinessProbe.failureThreshold=10 \
-        --set idp.idpds.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-idp-domain-service:${{ github.sha }} \
-        --set idp.idpui.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-idp-ui:${{ github.sha }} \
-        --set wso2.kgw.dp.ratelimiter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/kgw-ratelimiter:${{ github.sha }} \
-        --set wso2.kgw.dp.ratelimiter.requestTimeoutInMillis=800 \
+        --set wso2.apk.dp.configdeployer.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-config-deployer-service:${{ github.sha }} \
+        --set wso2.apk.dp.configdeployer.deployment.readinessProbe.failureThreshold=10 \
+        --set wso2.apk.dp.adapter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-adapter:${{ github.sha }} \
+        --set wso2.apk.dp.commonController.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-common-controller:${{ github.sha }} \
+        --set wso2.apk.dp.gatewayRuntime.deployment.enforcer.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-enforcer:${{ github.sha }} \
+        --set wso2.apk.dp.gatewayRuntime.deployment.router.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-router:${{ github.sha }} \
+        --set wso2.apk.dp.gatewayRuntime.deployment.enforcer.readinessProbe.failureThreshold=10 \
+        --set wso2.apk.dp.gatewayRuntime.deployment.router.readinessProbe.failureThreshold=10 \
+        --set idp.idpds.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-idp-domain-service:${{ github.sha }} \
+        --set idp.idpui.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-idp-ui:${{ github.sha }} \
+        --set wso2.apk.dp.ratelimiter.deployment.image=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apk-ratelimiter:${{ github.sha }} \
+        --set wso2.apk.dp.ratelimiter.requestTimeoutInMillis=800 \
         --set wso2.kgw.cp.enabledSubscription=true \
-        --set wso2.kgw.cp.host="apim-common-agent-service.apk.svc.cluster.local" \
+        --set wso2.kgw.cp.host="apim-apk-agent-service.apk.svc.cluster.local" \
         --set wso2.kgw.cp.skipSSLVerification=true \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.configs.JWKSClient.skipSSLVerification=false \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.configs.JWKSClient.hostnameVerifier="AllowAll" \
         --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.configs.apiKey.enabled=true \
-        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.configs.apiKey.issuer="https://am.wso2.com:443/oauth2/token" \
-        --set envoy.config.envoyGateway.extensionManager.service.fqdn.hostname=envoy-gateway-extension-server-service.apk.svc.cluster.local 
+        --set wso2.kgw.dp.gatewayRuntime.deployment.enforcer.configs.apiKey.issuer="https://am.wso2.com:443/oauth2/token"
         kubectl get pods -n apk
         kubectl get svc -n apk
 
-    - name: Checkout APIM GW Connectors repo for Helm
+    - name: Checkout Product APIM Tooling repo for Helm
       uses: actions/checkout@v3
       with:
-        repository: wso2-extensions/apim-gw-connectors
+        repository: wso2/product-apim-tooling
         ref: main
-        path: apim-gw-connectors
+        path: product-apim-tooling
         token: ${{ secrets.APK_BOT_TOKEN }}
     
-    - name: Helm release deploy APIM Common Agent for KGW
+    - name: Helm release deploy APIM APK Agent
       if: github.event_name == 'pull_request_target' && contains(github.event.label.name, 'trigger-action')
       shell: sh
       run: |
-        cd apim-gw-connectors/common-agent/helm
+        cd product-apim-tooling/helm-charts
         helm dependency build
-        helm install apim-apk-agent -n apk . -f ../../apk/helm/values.yaml --debug --wait --timeout 5m0s \
+        helm install apim-apk-agent -n apk . -f values.yaml --debug --wait --timeout 5m0s \
         --set wso2.subscription.imagePullSecrets=azure-registry \
-        --set image.repository=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apim-k8s-gw-connector \
+        --set image.repository=${{ secrets.AZURE_ACR_NAME }}.azurecr.io/apim-apk-agent \
         --set image.tag=${{ github.sha }} \
-        --set controlPlane.serviceURL=https://apim-wso2am-acp-1-service.apk.svc.cluster.local:9443/ \
-        --set controlPlane.eventListeningEndpoints="amqp://admin:admin@apim-wso2am-acp-1-service.apk.svc.cluster.local:5672?retries='10'&connectdelay='30'" \
-        --set controlPlane.certificates.caCertSecretName=kgw-apim-connector-test-cert \
-        --set dataPlane.k8ResourceEndpoint=https://apk-wso2-kgw-config-ds-service.apk.svc.cluster.local:9443/api/configurator/apis/generate-k8s-resources \
+        --set controlPlane.serviceURL=https://apim-wso2am-acp-1-service:9443/ \
+        --set controlPlane.eventListeningEndpoints=amqp://admin:admin@apim-wso2am-acp-1-service:5672?retries='10'&connectdelay='30'" \
+        --set dataPlane.k8ResourceEndpoint=https://apk-wso2-apk-config-ds-service.apk.svc.cluster.local:9443/api/configurator/apis/generate-k8s-resources \
         --set dataPlane.namespace=apk
         kubectl get pods -n apk
         kubectl get svc -n apk
@@ -484,14 +511,13 @@ jobs:
         kubectl describe pods -n apk
         kubectl get pods -n apk
         kubectl get svc -n apk
-        kubectl get routemetadata -n apk
+        kubectl get apis -n apk
         kubectl get applications -n apk
         kubectl get subscriptions -n apk
-        kubectl get routepolicies -n apk
+        kubectl get tokenissuers -n apk
         kubectl get httproutes -n apk
-        kubectl get securitypolicies -n apk
         kubectl get ing -n apk
-        kubectl get pods -l app.kubernetes.io/app: apim-common-agent | awk '{print $1}' | xargs -I{} kubectl logs {} -n apk
+        kubectl get pods -l app.kubernetes.io/app: apim-apk-agent | awk '{print $1}' | xargs -I{} kubectl logs {} -n apk
         helm uninstall apk -n apk --ignore-not-found
         helm uninstall apim -n apk --ignore-not-found
         helm uninstall apim-apk-agent -n apk --ignore-not-found
@@ -637,5 +663,3 @@ jobs:
     #   with:
     #    report_paths: 'apk-repo/test/cucumber-tests/build/test-output/junitreports/*.xml'
     #    fail_on_test_failures: true
-
- 

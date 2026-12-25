@@ -18,7 +18,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ template "kubernetes-gateway-helm.resource.prefix" . }}-idpds-deployment
+  name: {{ template "apk-helm.resource.prefix" . }}-idpds-deployment
   namespace: {{ .Release.Namespace }}
 spec:
   replicas: {{ .Values.idp.idpds.deployment.replicas }}
@@ -26,24 +26,33 @@ spec:
     type: {{ .Values.idp.idpds.deployment.strategy }}
   selector:
     matchLabels:
-{{ include "kubernetes-gateway-helm.pod.selectorLabels" (dict "root" . "app" "idp-ds" ) | indent 6}}
+{{ include "apk-helm.pod.selectorLabels" (dict "root" . "app" "idp-ds" ) | indent 6}}
   template:
     metadata:
       labels:
-{{ include "kubernetes-gateway-helm.pod.selectorLabels" (dict "root" . "app" "idp-ds" ) | indent 8}}
+{{ include "apk-helm.pod.selectorLabels" (dict "root" . "app" "idp-ds" ) | indent 8}}
+{{- with .Values.idp.idpds.deployment.pod.labels }}
+{{ toYaml . | indent 8 }}
+{{- end }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/idp/idp-ds/idp-ds-configmap.yaml") . | sha256sum }}
+{{- with .Values.idp.idpds.deployment.pod.annotations }}
+{{ toYaml . | indent 8 }}
+{{- end }}
     spec:
       automountServiceAccountToken: false
-      # initContainers:
-      #   - name: init-db
-      #     image: busybox:1.32
-      #     command: ['sh', '-c', 'echo -e "Checking for the availability of DB Server deployment"; while ! nc -z "{{ .Values.idp.database.host }}" {{.Values.idp.database.port }}; do sleep 1; printf "-"; done; echo -e "  >> DB Server has started";']
-      #     securityContext:
-      #       allowPrivilegeEscalation: false
-      #       capabilities:
-      #         drop: ["ALL"]
-      #       readOnlyRootFilesystem: true
+      {{- if .Values.idp.idpds.deployment.nodeSelector }}
+      nodeSelector: {{- include "apk-helm.deployment.nodeSelector" ( dict "value" .Values.idp.idpds.deployment.nodeSelector "context" $) | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: init-db
+          image: busybox:1.32
+          command: ['sh', '-c', 'echo -e "Checking for the availability of DB Server deployment"; while ! nc -z "{{ .Values.idp.database.host }}" {{.Values.idp.database.port }}; do sleep 1; printf "-"; done; echo -e "  >> DB Server has started";']
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
       containers:
         - name: idpds
           image: {{ .Values.idp.idpds.deployment.image }}
@@ -51,14 +60,14 @@ spec:
           ports:
             - containerPort: 9443
               protocol: "TCP"
-            {{ if and .Values.wso2.kgw.metrics .Values.wso2.kgw.metrics.enabled }}
+            {{ if and .Values.wso2.apk.metrics .Values.wso2.apk.metrics.enabled }}
             - containerPort: 18006
               protocol: "TCP"
             - containerPort: 18007
               protocol: "TCP"
             {{ end }}            
-{{ include "kubernetes-gateway-helm.deployment.env" .Values.idp.idpds.deployment.env | indent 10 }}
-            {{ if and .Values.wso2.kgw.metrics .Values.wso2.kgw.metrics.enabled }}
+{{ include "apk-helm.deployment.env" .Values.idp.idpds.deployment.env | indent 10 }}
+            {{ if and .Values.wso2.apk.metrics .Values.wso2.apk.metrics.enabled }}
             - name: METRICS_ENABLED
               value: "true"
             {{ end }}
@@ -76,36 +85,71 @@ spec:
               scheme: HTTPS
             initialDelaySeconds: {{ .Values.idp.idpds.deployment.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.idp.idpds.deployment.livenessProbe.periodSeconds }}
-{{ include "kubernetes-gateway-helm.deployment.resources" .Values.idp.idpds.deployment.resources | indent 10 }}
+{{ include "apk-helm.deployment.resources" .Values.idp.idpds.deployment.resources | indent 10 }}
           volumeMounts:
-            - mountPath: /home/wso2/idp.key
-              name: idp-ds-tls-volume
+            - mountPath: /home/wso2apk/idp/conf/Config.toml
+              name: config-toml-volume
+              subPath: Config.toml
+            - mountPath: /home/wso2apk/idp/security/wso2carbon.key
+              name: idp-signing-keystore-volume
+              subPath: wso2carbon.key
+            - mountPath: /home/wso2apk/idp/security/wso2carbon.pem
+              name: idp-signing-keystore-volume
+              subPath: wso2carbon.pem
+            {{- if and .Values.wso2.apk.metrics .Values.wso2.apk.metrics.enabled }}
+            - name: prometheus-jmx-config-volume	
+              mountPath: /tmp/metrics/prometheus-jmx-config-idpds.yml	
+              subPath: prometheus-jmx-config-idpds.yml
+            {{- end }}
+            - name: idp-ds-tls-volume
+              mountPath: /home/wso2apk/idp/security/idp.key
+            {{- if and .Values.idp.idpds.configs .Values.idp.idpds.configs.tls }}
+              subPath: {{ .Values.idp.idpds.configs.tls.certKeyFilename | default "tls.key" }}
+            {{- else }}
               subPath: tls.key
-            - mountPath: /home/wso2/idp.crt
-              name: idp-ds-tls-volume
+            {{- end }}
+            - name: idp-ds-tls-volume
+              mountPath: /home/wso2apk/idp/security/idp.crt
+            {{- if and .Values.idp.idpds.configs .Values.idp.idpds.configs.tls }}
+              subPath: {{ .Values.idp.idpds.configs.tls.certFilename | default "tls.crt" }}
+            {{- else }}
               subPath: tls.crt
+            {{- end }}
+            - name: db-secret-volume
+              mountPath: /home/wso2apk/idp/security/database/
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
       {{- if and .Values.wso2.subscription .Values.wso2.subscription.imagePullSecrets}}
       imagePullSecrets:
         - name: {{ .Values.wso2.subscription.imagePullSecrets }}
-      {{ end }}  
+      {{ end }}      
+      securityContext:
+        seccompProfile:
+          type: "RuntimeDefault"
       volumes:
         - name: config-toml-volume
           configMap:
-            name: {{ template "kubernetes-gateway-helm.resource.prefix" . }}-idp-ds-configmap
-        {{- if and .Values.wso2.kgw.metrics .Values.wso2.kgw.metrics.enabled }}
+            name: {{ template "apk-helm.resource.prefix" . }}-idp-ds-configmap
+        {{- if and .Values.wso2.apk.metrics .Values.wso2.apk.metrics.enabled }}
         - name: prometheus-jmx-config-volume	
           configMap: 	
             name: prometheus-jmx-config-idpds
         {{- end }}
         - name: idp-signing-keystore-volume
           secret: 
-            secretName: {{ template "kubernetes-gateway-helm.resource.prefix" . }}-idp-signing-keystore-secret
+            secretName: {{ template "apk-helm.resource.prefix" . }}-idp-signing-keystore-secret
         - name: idp-ds-tls-volume
           secret:
        {{ if and .Values.idp.idpds.configs .Values.idp.idpds.configs.tls }}
-            secretName: {{ .Values.idp.idpds.configs.tls.secretName | default (printf "%s-idpds-ds-server-cert" (include "kubernetes-gateway-helm.resource.prefix" .)) }}
+            secretName: {{ .Values.idp.idpds.configs.tls.secretName | default (printf "%s-idpds-ds-server-cert" (include "apk-helm.resource.prefix" .)) }}
        {{ else }}
-            secretName: {{ template "kubernetes-gateway-helm.resource.prefix" . }}-idp-ds-server-cert
+            secretName: {{ template "apk-helm.resource.prefix" . }}-idp-ds-server-cert
        {{ end }}
         - name: db-secret-volume
           secret:
@@ -115,7 +159,7 @@ spec:
               - key: "{{ .Values.idp.database.secretKey }}"
                 path: db-password
        {{ else }}
-            secretName: kgw-db-secret
+            secretName: apk-db-secret
             items:
               - key: DB_PASSWORD
                 path: db-password

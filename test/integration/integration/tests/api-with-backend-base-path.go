@@ -25,8 +25,7 @@ import (
 )
 
 func init() {
-	// We no longer support backend base path as a special feature. If someone wants a base path they need to use the path rewrite filters
-	//IntegrationTests = append(IntegrationTests, APIWithBackendBasePath)
+	IntegrationTests = append(IntegrationTests, APIWithBackendBasePath)
 }
 
 // APIWithBackendBasePath test

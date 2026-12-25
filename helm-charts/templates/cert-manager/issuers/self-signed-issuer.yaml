@@ -13,14 +13,11 @@
 # KIND, either express or implied. See the License for the
 # specific language governing permissions and limitations
 # under the License.
-{{ if and .Values.certmanager .Values.certmanager.enableIssuer }}
+{{ if and .Values.certmanager .Values.certmanager.enableClusterIssuer }}
 apiVersion: cert-manager.io/v1
-kind: {{ .Values.certmanager.issuerKind | default "ClusterIssuer" }}
+kind: ClusterIssuer
 metadata:
-  name: {{ template "kubernetes-gateway-helm.resource.prefix" . }}-selfsigned-issuer
-  {{- if ne (.Values.certmanager.issuerKind | default "ClusterIssuer") "ClusterIssuer" }}
-  namespace: {{ .Release.Namespace }}
-  {{- end }}
+  name: {{ template "apk-helm.resource.prefix" . }}-selfsigned-issuer
 spec:
   ca:
     secretName: {{.Values.certmanager.rootCaSecretName}}

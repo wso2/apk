@@ -53,23 +53,15 @@ type Server struct {
 	RedisHost                        string `envconfig:"REDIS_HOST" default:"redis-master"`
 	RedisPort                        int    `envconfig:"REDIS_PORT" default:"6379"`
 	IsRedisTLSEnabled                bool   `envconfig:"IS_REDIS_TLS_ENABLED" default:"false"`
-	RevokedTokensRedisChannel        string `envconfig:"REDIS_REVOKED_TOKENS_CHANNEL" default:"wso2-kgw-revoked-tokens-channel"`
+	RevokedTokensRedisChannel        string `envconfig:"REDIS_REVOKED_TOKENS_CHANNEL" default:"wso2-apk-revoked-tokens-channel"`
 	RedisKeyFile                     string `envconfig:"REDIS_KEY_FILE" default:"/home/wso2/security/redis/redis.key"`
 	RedisCertFile                    string `envconfig:"REDIS_CERT_FILE" default:"/home/wso2/security/redis/redis.crt"`
 	RedisCaCertFile                  string `envconfig:"REDIS_CA_CERT_FILE" default:"/home/wso2/security/redis/ca.crt"`
 	RevokedTokenCleanupInterval      int    `envconfig:"REVOKED_TOKEN_CLEANUP_INTERVAL" default:"3600"` // seconds
 	TokenRevocationEnabled           bool   `envconfig:"TOKEN_REVOCATION_ENABLED" default:"false"`
-	AnalyticsEnabled                 bool   `envconfig:"ANALYTICS_ENABLED" default:"false"`
-	ForceAnalyticsToAllAPIs          bool   `envconfig:"FORCE_ANALYTICS_TO_ALL_APIS" default:"true"`
-	ChoreoAnalyticsEnabled           bool   `envconfig:"CHOREO_ANALYTICS_ENABLED" default:"false"`
-	ChoreoAnalyticsLogLevel          string `envconfig:"CHOREO_ANALYTICS_LOG_LEVEL" default:"INFO"`
 	ChoreoAnalyticsAuthToken         string `envconfig:"CHOREO_ANALYTICS_AUTH_TOKEN" default:""`
 	ChoreoAnalyticsAuthURL           string `envconfig:"CHOREO_ANALYTICS_AUTH_URL" default:""`
-	MoesifAnalyticsEnabled           bool   `envconfig:"MOESIF_ANALYTICS_ENABLED" default:"false"`
-	MoesifAnalyticsLogLevel          string `envconfig:"MOESIF_ANALYTICS_LOG_LEVEL" default:"INFO"`
 	MoesifToken                      string `envconfig:"MOESIF_TOKEN" default:""`
-	ELKAnalyticsEnabled              bool   `envconfig:"ELK_ANALYTICS_ENABLED" default:"false"`
-	ELKAnalyticsLogLevel             string `envconfig:"ELK_ANALYTICS_LOG_LEVEL" default:"INFO"`
 	LogLevel                         string `envconfig:"LOG_LEVEL" default:"INFO"`
 	ExternalProcessingPort           string `envconfig:"EXTERNAL_PROCESSING_PORT" default:"8081"`
 	AccessLogServiceServerPort       string `envconfig:"ACCESS_LOG_SERVICE_SERVER_PORT" default:"18090"`
@@ -81,9 +73,7 @@ type Server struct {
 	JWTGeneratorPublicKeyPath        string `envconfig:"JWT_GENERATOR_PUBLIC_CERTIFICATE_PATH" default:"/home/wso2/security/keystore/mg.pem"`
 	JWTGeneratorPrivateKeyPath       string `envconfig:"JWT_GENERATOR_PRIVATE_KEY_PATH" default:"/home/wso2/security/keystore/mg.key"`
 	EventhubPublishInterval          int    `envconfig:"EVENTHUB_PUBLISH_INTERVAL" default:"5"` // seconds
-	MoesifPublishInterval            int    `envconfig:"MOESIF_PUBLISH_INTERVAL" default:"5"`   // seconds
-	ExternalCustomMediationEnabled   bool   `envconfig:"EXTERNAL_CUSTOM_MEDIATION_ENABLED" default:"true"`
-	ALSPlainText                     bool   `envconfig:"ALS_PLAINTEXT" default:"true"`
+	MoesifPublishInterval			int    `envconfig:"MOESIF_PUBLISH_INTERVAL" default:"5"` // seconds
 }
 
 type metrics struct {

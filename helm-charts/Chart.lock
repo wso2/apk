@@ -1,7 +1,4 @@
 dependencies:
-- name: gateway-helm
-  repository: oci://docker.io/envoyproxy
-  version: 1.5.0
 - name: postgresql
   repository: https://charts.bitnami.com/bitnami
   version: 16.4.14
@@ -11,5 +8,5 @@ dependencies:
 - name: cert-manager
   repository: https://charts.jetstack.io
   version: v1.17.1
-digest: sha256:fdebe19788bb1c15f1007ca420e9e04c86de8a1eab85883c8d71650c69f49536
-generated: "2025-09-10T12:03:25.430715+05:30"
+digest: sha256:b6da791e4d4423e16c71a462e45b75696794bc95f84f0d47976596a230d216a9
+generated: "2025-03-02T08:20:52.760533+05:30"

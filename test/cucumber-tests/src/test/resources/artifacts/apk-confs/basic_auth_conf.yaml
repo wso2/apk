@@ -7,7 +7,7 @@ type: "REST"
 defaultVersion: true
 endpointConfigurations:
   production:
-    - endpoint: "http://backend.apk-integration-test.svc.cluster.local:80/anything"
+    - endpoint: "http://backend:80/anything"
       endpointSecurity:
         enabled: true
         securityType:
@@ -15,7 +15,7 @@ endpointConfigurations:
           userNameKey: "username"
           passwordKey: "password"
 operations:
-  - target: "/employee/"
+  - target: "/employee"
     verb: "GET"
     secured: true
     scopes: []
@@ -25,7 +25,7 @@ operations:
     scopes: []
     endpointConfigurations:
       production:
-        - endpoint: "http://backend.apk-integration-test.svc.cluster.local:80/anything"
+        - endpoint: "http://backend:80/anything/test"
           endpointSecurity:
             enabled: true
             securityType:
@@ -49,7 +49,7 @@ operations:
               secretName: "backend-creds"
               userNameKey: "username"
               passwordKey: "password"
-  - target: "/employee/"
+  - target: "/employee"
     verb: "POST"
     secured: true
     scopes: []

@@ -22,7 +22,7 @@
 package v1alpha2
 
 import (
-	runtime "k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/gateway-api/apis/v1"
 	apisv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 )

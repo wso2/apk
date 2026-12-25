@@ -80,11 +80,6 @@ properties:
   corsConfiguration:
     "$ref": "#/schemas/CORSConfiguration"
     description: Cross-Origin Resource Sharing (CORS) configuration for the API.
-  keyManagers:
-    type: array
-    items:
-      "$ref": "#/schemas/KeyManager"
-    description: "List of key managers associated with the API."
 additionalProperties: false
 schemas:
   OAuth2Authentication:
@@ -289,18 +284,11 @@ schemas:
           - AddHeader
           - RemoveHeader
           - SetHeader
-          - LuaInterceptor
-          - WASMInterceptor
+          - Interceptor
           - BackendJwt
           - RequestMirror
           - RequestRedirect
           - ModelBasedRoundRobin
-          - WordCountGuardrail
-          - SentenceCountGuardrail
-          - ContentLengthGuardrail
-          - PIIMaskingGuardrail
-          - URLGuardrail
-          - RegexGuardrail
       policyVersion:
         type: string
         default: v1
@@ -309,15 +297,14 @@ schemas:
         type: string
         description: The ID of the operation policy.
       parameters:
+        type: object
         oneOf:
-          - "$ref": "#/schemas/LuaInterceptorProperties"
-          - "$ref": "#/schemas/WASMInterceptorProperties"
+          - "$ref": "#/schemas/InterceptorProperties"
           - "$ref": "#/schemas/BackendJWTProperties"
           - "$ref": "#/schemas/HeaderModifierProperties"
           - "$ref": "#/schemas/RequestMirrorProperties"
           - "$ref": "#/schemas/RequestRedirectProperties"
           - "$ref": "#/schemas/ModelBasedRoundRobinProperties"
-          - "$ref": "#/schemas/CommonPolicyProperties"
     additionalProperties: false
   APKResponseOperationPolicy:
     title: API Operation Policy
@@ -332,14 +319,8 @@ schemas:
           - AddHeader
           - RemoveHeader
           - SetHeader
-          - LuaInterceptor
-          - WASMInterceptor
-          - WordCountGuardrail
-          - SentenceCountGuardrail
-          - ContentLengthGuardrail
-          - PIIMaskingGuardrail
-          - URLGuardrail
-          - RegexGuardrail
+          - Interceptor
+          - BackendJwt
       policyVersion:
         type: string
         default: v1
@@ -348,11 +329,11 @@ schemas:
         type: string
         description: The ID of the operation policy.
       parameters:
+        type: object
         oneOf:
-          - "$ref": "#/schemas/LuaInterceptorProperties"
-          - "$ref": "#/schemas/WASMInterceptorProperties"
+          - "$ref": "#/schemas/InterceptorProperties"
+          - "$ref": "#/schemas/BackendJWTProperties"
           - "$ref": "#/schemas/HeaderModifierProperties"
-          - "$ref": "#/schemas/CommonPolicyProperties"
     additionalProperties: false
   HeaderModifierProperties:
     title: Header Modifier Parameters
@@ -668,54 +649,26 @@ schemas:
         type: string
         example: http
     additionalProperties: false
-  LuaInterceptorProperties:
-    title: Lua Interceptor Parameters
+  InterceptorProperties:
+    title: Interceptor Parameters
     type: object
     properties:
-      name:
+      backendUrl:
         type: string
-      sourceCode:
-        type: string
-      sourceCodeRef:
-        type: string
-      mountInConfigMap:
+      headersEnabled:
         type: boolean
-    required:
-      - name
-    additionalProperties: false
-  WASMInterceptorProperties:
-    title: WASM Interceptor Parameters
-    type: object
-    properties:
-      name:
-        type: string
-      rootId:
-        type: string
-      url:
-        type: string
-      image:
-        type: string
-      imagePullPolicy:
-        type: string
-        enum:
-          - IfNotPresent
-          - Always
-      config:
-        type: string
-      failOpen:
+      bodyEnabled:
         type: boolean
-      hostKeys:
-        type: array
-        items:
-          type: string
+      trailersEnabled:
+        type: boolean
+      contextEnabled:
+        type: boolean
+      tlsSecretName:
+        type: string
+      tlsSecretKey:
+        type: string
     required:
-      - name
-      - rootId
-    anyOf:
-      - required:
-          - url
-      - required:
-          - image
+      - backendUrl
     additionalProperties: false
   ModelBasedRoundRobinProperties:
     title: "Model Based Round Robin Policy Parameters"
@@ -785,74 +738,6 @@ schemas:
       type:
         type: string
         default: string
-    additionalProperties: false
-  CommonPolicyProperties:
-    title: Common Policy Parameters
-    type: array
-    items:
-      "$ref": "#/schemas/CommonPolicy_parameter"
-  CommonPolicy_parameter:
-    title: Common Policy Parameter
-    type: object
-    properties:
-      key:
-        type: string
-        description: The key of the parameter.
-      value:
-        type: string
-        description: The value of the parameter.
-    required:
-      - key
-      - value
-    additionalProperties: false
-  KeyManager:
-    type: object
-    required:
-      - name
-      - issuer
-      - JWKSEndpoint
-    properties:
-      name:
-        type: string
-        description: The name of the key manager.
-      issuer:
-        type: string
-        description: The token issuer URL of the key manager.
-      JWKSEndpoint:
-        type: string
-        description: The JWKs endpoint URL of the key manager.
-      claimMappings:
-        type: array
-        items:
-          "$ref": "#/schemas/ClaimMapping"
-        description: "List of claim mappings for the key manager."
-      k8sBackend:
-        type: object
-        required:
-        - name
-        - port
-        properties:
-          name:
-            type: string
-            description: The name of the Kubernetes backend.
-          namespace:
-            type: string
-            description: The namespace of the Kubernetes backend.
-          port:
-            type: integer
-            description: The port of the Kubernetes backend.
-        additionalProperties: false
-    additionalProperties: false
-  ClaimMapping:
-    type: object
-    required:
-      - localClaim
-      - remoteClaim
-    properties:
-      localClaim:
-        type: string
-      remoteClaim:
-        type: string
     additionalProperties: false
 required:
   - name
