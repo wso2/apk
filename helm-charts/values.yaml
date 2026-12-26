@@ -424,6 +424,15 @@ certmanager:
   enableRootCa: true
   rootCaSecretName: "apk-root-certificate"
 
+# The cert-manager CRDs are not shipped in this chart's crds/ directory: Helm
+# applies that directory on every install, whatever the values say, so the CRDs
+# were created even with certmanager.enabled=false. The cert-manager dependency
+# installs them itself when it is enabled, which is the only case where this
+# chart needs them.
+cert-manager:
+  crds:
+    enabled: true
+
 postgresql:
   enabled: true
   fullnameOverride: "wso2apk-db-service"
